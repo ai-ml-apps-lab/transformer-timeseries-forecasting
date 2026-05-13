@@ -1,17 +1,16 @@
+from turtle import pd
+
 import numpy as np
-import pandas as pd
 import torch
 import torch.nn as nn
-
-from torch.utils.data import Dataset
-from torch.utils.data import DataLoader
+import matplotlib.pyplot as plt
+import pandas as pd
 
 from sklearn.preprocessing import MinMaxScaler
-
-import matplotlib.pyplot as plt
+from torch.utils.data import DataLoader, TensorDataset
 
 # =========================================================
-# Device
+# DEVICE
 # =========================================================
 
 device = torch.device(
@@ -22,89 +21,98 @@ torch.manual_seed(0)
 np.random.seed(0)
 
 # =========================================================
-# Parameters
+# PARAMETERS
 # =========================================================
 
-SEQ_LEN = 100
-PRED_LEN = 5
+INPUT_WINDOW = 100
+OUTPUT_WINDOW = 5
 
 BATCH_SIZE = 8
-EPOCHS = 5
-LR = 1e-3
+EPOCHS = 2
+
+FEATURE_SIZE = 250
+future_steps = 200
 
 # =========================================================
-# 1. Load Data
+# SYNTHETIC DATA
 # =========================================================
 
-def load_data(csv_path):
+time = np.arange(0, 400, 0.1)
 
-    df = pd.read_csv(csv_path)
+signal = (
+    np.sin(time)
+    + np.sin(time * 0.05)
+    + np.sin(time * 0.12)
+    * np.random.normal(-0.2, 0.2, len(time))
+)
 
-    # convert timestamp column
-    df["Date"] = pd.to_datetime(df["Date"])
+# scale data
+scaler = MinMaxScaler(feature_range=(-1, 1))
 
-    # keep target only
-    values = df["Temp"].values.reshape(-1, 1)
+# csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\daily-min-temperatures.csv"
+# df = pd.read_csv(csv_path)
+# signal = df['Temp'].values
 
-    # scale
-    scaler = MinMaxScaler()
-
-    values_scaled = scaler.fit_transform(values)
-
-    return df, values_scaled, scaler
-
-# =========================================================
-# 2. Create Sequences
-# =========================================================
-
-def create_sequences(data, seq_len):
-
-    X = []
-    y = []
-
-    for i in range(len(data) - seq_len):
-
-        X.append(
-            data[i:i+seq_len]
-        )
-
-        y.append(
-            data[i+seq_len]
-        )
-
-    X = np.array(X)
-    y = np.array(y)
-
-    return X, y
+signal_scaled = scaler.fit_transform(
+    signal.reshape(-1, 1)
+)
 
 # =========================================================
-# 3. Dataset
+# CREATE SEQUENCES
 # =========================================================
 
-class TimeSeriesDataset(Dataset):
+X = []
+y = []
 
-    def __init__(self, X, y):
+for i in range(len(signal_scaled) - INPUT_WINDOW):
 
-        self.X = torch.tensor(
-            X,
-            dtype=torch.float32
-        )
+    seq_x = signal_scaled[
+        i:i + INPUT_WINDOW
+    ].copy()
 
-        self.y = torch.tensor(
-            y,
-            dtype=torch.float32
-        )
+    # mask last future points
+    seq_x[-OUTPUT_WINDOW:] = 0
 
-    def __len__(self):
+    seq_y = signal_scaled[
+        i:i + INPUT_WINDOW
+    ]
+    # print(seq_x, seq_y)
 
-        return len(self.X)
+    X.append(seq_x)
+    y.append(seq_y)
 
-    def __getitem__(self, idx):
-
-        return self.X[idx], self.y[idx]
+X = np.array(X)
+y = np.array(y)
 
 # =========================================================
-# 4. Positional Encoding
+# TRAIN / TEST SPLIT
+# =========================================================
+
+split = 2800
+
+X_train = X[:split]
+y_train = y[:split]
+
+X_test = X[split:]
+y_test = y[split:]
+
+# =========================================================
+# DATA LOADER
+# =========================================================
+
+train_dataset = TensorDataset(
+    torch.tensor(X_train, dtype=torch.float32),
+    torch.tensor(y_train, dtype=torch.float32)
+)
+
+train_loader = DataLoader(
+    train_dataset,
+    batch_size=BATCH_SIZE,
+    shuffle=True
+)
+
+# =========================================================
+# POSITIONAL ENCODING
 # =========================================================
 
 class PositionalEncoding(nn.Module):
@@ -118,10 +126,10 @@ class PositionalEncoding(nn.Module):
         position = torch.arange(
             0,
             max_len
-        ).unsqueeze(1)
+        ).unsqueeze(1).float()
 
         div_term = torch.exp(
-            torch.arange(0, d_model, 2)
+            torch.arange(0, d_model, 2).float()
             * (-np.log(10000.0) / d_model)
         )
 
@@ -137,38 +145,39 @@ class PositionalEncoding(nn.Module):
         return x + self.pe[:, :x.size(1)]
 
 # =========================================================
-# 5. Transformer Model
+# TRANSFORMER MODEL
 # =========================================================
 
 class TransformerModel(nn.Module):
 
-    def __init__(
-        self,
-        d_model=240,
-        nhead=4,
-        num_layers=1,
-        dropout=0.1
-    ):
+    def __init__(self):
 
         super().__init__()
 
-        self.input_layer = nn.Linear(1, d_model)
+        self.input_layer = nn.Linear(
+            1,
+            FEATURE_SIZE
+        )
 
-        self.pos_encoder = PositionalEncoding(d_model)
+        self.pos_encoder = PositionalEncoding(
+            FEATURE_SIZE
+        )
 
         encoder_layer = nn.TransformerEncoderLayer(
-            d_model=d_model,
-            nhead=nhead,
-            dropout=dropout,
+            d_model=FEATURE_SIZE,
+            nhead=10,
             batch_first=True
         )
 
         self.transformer = nn.TransformerEncoder(
             encoder_layer,
-            num_layers=num_layers
+            num_layers=1
         )
 
-        self.fc_out = nn.Linear(d_model, 10)
+        self.output_layer = nn.Linear(
+            FEATURE_SIZE,
+            1
+        )
 
     def forward(self, x):
 
@@ -178,257 +187,157 @@ class TransformerModel(nn.Module):
 
         x = self.transformer(x)
 
-        x = x[:, -1, :]
-
-        x = self.fc_out(x)
+        x = self.output_layer(x)
 
         return x
 
 # =========================================================
-# 6. Train Function
+# MODEL
 # =========================================================
-
-def train_model(model, dataloader):
-
-    criterion = nn.MSELoss()
-
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=LR
-    )
-
-    model.train()
-
-    for epoch in range(EPOCHS):
-
-        total_loss = 0
-
-        for X_batch, y_batch in dataloader:
-
-            X_batch = X_batch.to(device)
-            y_batch = y_batch.to(device)
-
-            optimizer.zero_grad()
-
-            output = model(X_batch)
-
-            loss = criterion(output, y_batch)
-
-            loss.backward()
-
-            torch.nn.utils.clip_grad_norm_(
-                model.parameters(),
-                1.0
-            )
-
-            optimizer.step()
-
-            total_loss += loss.item()
-
-        avg_loss = total_loss / len(dataloader)
-
-        print(
-            f"Epoch {epoch+1:03d} | "
-            f"Loss: {avg_loss:.6f}"
-        )
-
-# =========================================================
-# 7. Prediction Function
-# =========================================================
-
-def predict(
-    model,
-    data_scaled,
-    scaler,
-    seq_len,
-    pred_len
-):
-
-    model.eval()
-
-    predictions = []
-
-    # =====================================================
-    # Predict all available points
-    # =====================================================
-
-    with torch.no_grad():
-
-        for i in range(len(data_scaled) - seq_len):
-
-            seq = data_scaled[
-                i:i+seq_len
-            ]
-
-            seq = torch.tensor(
-                seq,
-                dtype=torch.float32
-            ).unsqueeze(0).to(device)
-
-            pred = model(seq)
-
-            predictions.append(
-                pred.cpu().numpy().flatten()[0]
-            )
-
-    predictions = np.array(predictions)
-
-    # inverse transform
-    predictions_inverse = scaler.inverse_transform(
-        predictions.reshape(-1, 1)
-    ).flatten()
-
-    # =====================================================
-    # Future Forecast
-    # =====================================================
-
-    future_predictions = []
-
-    last_seq = data_scaled[-seq_len:]
-
-    current_seq = torch.tensor(
-        last_seq,
-        dtype=torch.float32
-    ).unsqueeze(0).to(device)
-
-    with torch.no_grad():
-
-        for _ in range(pred_len):
-
-            pred = model(current_seq)
-
-            next_value = pred.item()
-
-            future_predictions.append(next_value)
-
-            next_input = current_seq.clone()
-
-            next_input[:, :-1, :] = current_seq[:, 1:, :]
-
-            next_input[:, -1, :] = next_value
-
-            current_seq = next_input
-
-    future_predictions = np.array(
-        future_predictions
-    )
-
-    future_inverse = scaler.inverse_transform(
-        future_predictions.reshape(-1, 1)
-    ).flatten()
-
-    return predictions_inverse, future_inverse
-
-# =========================================================
-# 8. Plot Function
-# =========================================================
-
-def plot_results(
-    df,
-    predictions,
-    future_predictions,
-    seq_len
-):
-
-    real = df["Temp"].values
-
-    plt.figure(figsize=(15, 6))
-
-    # actual
-    plt.plot(
-        real,
-        color="blue",
-        label="Actual"
-    )
-
-    # predicted
-    pred_x = np.arange(
-        seq_len,
-        seq_len + len(predictions)
-    )
-
-    plt.plot(
-        pred_x,
-        predictions,
-        color="red",
-        linewidth=2,
-        label="Predicted"
-    )
-    future_x = np.arange(
-        len(real),
-        len(real) + len(future_predictions)
-    )
-
-    plt.plot(
-        future_x,
-        future_predictions,
-        color="green",
-        linewidth=3,
-        label="Future Forecast"
-    )
-    plt.axvline(
-        x=len(real)-1,
-        linestyle=":",
-        color="black"
-    )
-
-    plt.title(
-        "Transformer Time-Series Forecast"
-    )
-
-    plt.xlabel("Time")
-
-    plt.ylabel("Temp")
-
-    plt.legend()
-
-    plt.grid(True)
-
-    plt.show()
-
-# =========================================================
-# 9. Main
-# =========================================================
-
-# example:
-# Date,Temp
-# 1981-01-01,20.7
-
-csv_path = r"C:/Users/Lenovo/Downloads/daily-min-temperatures.csv"
-
-df, data_scaled, scaler = load_data(csv_path)
-
-X, y = create_sequences(
-    data_scaled,
-    SEQ_LEN
-)
-
-dataset = TimeSeriesDataset(X, y)
-
-dataloader = DataLoader(
-    dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=True
-)
 
 model = TransformerModel().to(device)
 
-train_model(
-    model,
-    dataloader
+criterion = nn.MSELoss()
+
+optimizer = torch.optim.AdamW(
+    model.parameters(),
+    lr=0.005
 )
 
-predictions, future_predictions = predict(
-    model,
-    data_scaled,
-    scaler,
-    SEQ_LEN,
-    PRED_LEN
+# =========================================================
+# TRAINING
+# =========================================================
+
+for epoch in range(EPOCHS):
+
+    model.train()
+
+    total_loss = 0
+
+    for X_batch, y_batch in train_loader:
+
+        X_batch = X_batch.to(device)
+        y_batch = y_batch.to(device)
+
+        optimizer.zero_grad()
+
+        output = model(X_batch)
+
+        # loss only on future points
+        loss = criterion(
+            output[:, -OUTPUT_WINDOW:, :],
+            y_batch[:, -OUTPUT_WINDOW:, :]
+        )
+
+        loss.backward()
+
+        optimizer.step()
+
+        total_loss += loss.item()
+
+    print(
+        f"Epoch {epoch+1:03d} | "
+        f"Loss: {total_loss/len(train_loader):.6f}"
+    )
+
+# =========================================================
+# PREDICTION
+# =========================================================
+# =========================================================
+# PREDICT + FUTURE FORECAST + PLOT
+# =========================================================
+
+future_steps = 200
+
+model.eval()
+
+predictions = []
+real_values = []
+
+with torch.no_grad():
+
+    # =========================================
+    # Predict over real data
+    # =========================================
+
+    for i in range(len(X)):
+
+        seq = torch.tensor(
+            X[i],
+            dtype=torch.float32
+        ).unsqueeze(0).to(device)
+
+        output = model(seq)
+
+        pred = output[0, -1, 0].item()
+
+        true = y[i, -1, 0]
+
+        predictions.append(pred)
+
+        real_values.append(true)
+
+    # =========================================
+    # Future Forecast
+    # =========================================
+
+    current_seq = torch.tensor(
+        X[-1],
+        dtype=torch.float32
+    ).unsqueeze(0).to(device)
+
+    for _ in range(future_steps):
+
+        output = model(current_seq)
+
+        next_value = output[0, -1, 0].item()
+
+        predictions.append(next_value)
+
+        next_input = torch.tensor(
+            [[[next_value]]],
+            dtype=torch.float32
+        ).to(device)
+
+        current_seq = torch.cat(
+            [
+                current_seq[:, 1:, :],
+                next_input
+            ],
+            dim=1
+        )
+
+# inverse scale
+predictions = scaler.inverse_transform(
+    np.array(predictions).reshape(-1, 1)
+).flatten()
+
+real_values = scaler.inverse_transform(
+    np.array(real_values).reshape(-1, 1)
+).flatten()
+
+# =========================================================
+# PLOT
+# =========================================================
+
+plt.figure(figsize=(15,5))
+
+# real
+plt.plot(
+    real_values,
+    color="blue",
+    label="Real"
 )
 
-plot_results(
-    df,
+# predicted + future
+plt.plot(
     predictions,
-    future_predictions,
-    SEQ_LEN
+    color="red",
+    label="Predicted"
 )
+
+plt.legend()
+
+plt.grid(True)
+
+plt.show()
