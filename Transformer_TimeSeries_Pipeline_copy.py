@@ -34,23 +34,23 @@ torch.backends.cudnn.benchmark = False
 # PARAMETERS
 # =========================================================
 
-# csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\daily-min-temperatures.csv"
-# INPUT_WINDOW = 100
-# OUTPUT_WINDOW = 5
-# BATCH_SIZE = 16
-# EPOCHS = 2
-# FEATURE_SIZE = 250
-# future_steps = 1000
-# lr = 0.0001
-
-csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\airline-passengers.csv"
-INPUT_WINDOW = 10
-OUTPUT_WINDOW = 2
-BATCH_SIZE = 8
-EPOCHS = 5
+csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\daily-min-temperatures.csv"
+INPUT_WINDOW = 100
+OUTPUT_WINDOW = 5
+BATCH_SIZE = 16
+EPOCHS = 2
 FEATURE_SIZE = 250
-future_steps = 10
+future_steps = 1000
 lr = 0.0001
+
+# csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\airline-passengers.csv"
+# INPUT_WINDOW = 10
+# OUTPUT_WINDOW = 2
+# BATCH_SIZE = 8
+# EPOCHS = 5
+# FEATURE_SIZE = 250
+# future_steps = 10
+# lr = 0.0001
 
 # if date is used as encoding, we will add month, day and weekday as features (total 4 features)
 # if data is not provided to the model, it will not learn any positional information, so we need to add some encoding
@@ -542,15 +542,16 @@ predictions = target_scaler.inverse_transform(
     )
 )[:, 0]
 
-real_values = target_scaler.inverse_transform(
-    np.concatenate(
-        [
-            np.array(real_values).reshape(-1, 1),
-            np.zeros((len(real_values), 3))
-        ],
-        axis=1
-    )
-)[:, 0]
+# real_values = target_scaler.inverse_transform(
+#     np.concatenate(
+#         [
+#             np.array(real_values).reshape(-1, 1),
+#             np.zeros((len(real_values), 3))
+#         ],
+#         axis=1
+#     )
+# )[:, 0]
+real_values = signal
 
 # =========================================================
 # PLOT

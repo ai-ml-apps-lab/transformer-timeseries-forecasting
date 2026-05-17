@@ -5,9 +5,17 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import random
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
 from torch.utils.data import DataLoader, TensorDataset
+from sklearn.metrics import (
+    mean_squared_error,
+    mean_absolute_error,
+    r2_score
+)
 
+# predict only 1-step ahead 
+# recursive autoregressive time series forecasting
+# (batch, seq_len, features) -> (batch, 1)
 
 # =========================================================
 # DEVICE
@@ -34,33 +42,61 @@ torch.backends.cudnn.benchmark = False
 # PARAMETERS
 # =========================================================
 
-# csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\daily-min-temperatures.csv"
+# csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\daily-min-temperatures.csv"
 # INPUT_WINDOW = 100
-# OUTPUT_WINDOW = 5
 # BATCH_SIZE = 16
 # EPOCHS = 2
-# FEATURE_SIZE = 250
-# future_steps = 1000
+# FEATURE_SIZE = 1000
+# future_steps = 100
 # lr = 0.0001
+# nhead = 10
+# num_layers = 2
+# test_size = 0.2
+# weight_decay = 1e-4
 
-csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\airline-passengers.csv"
-INPUT_WINDOW = 10
-OUTPUT_WINDOW = 2
-BATCH_SIZE = 8
-EPOCHS = 20
-FEATURE_SIZE = 250
-future_steps = 10
-lr = 0.0001
+# csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\airline-passengers.csv"
+# INPUT_WINDOW = 10
+# BATCH_SIZE = 8
+# EPOCHS = 10
+# FEATURE_SIZE = 100
+# future_steps = 20
+# lr = 0.0001
+# nhead = 10
+# num_layers = 2
+# test_size = 0.2
+# weight_decay = 1e-4
 
-# if date is used as encoding, we will add month, day and weekday as features (total 4 features)
-# if data is not provided to the model, it will not learn any positional information, so we need to add some encoding
+# csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\oil.csv"
+# INPUT_WINDOW = 50
+# BATCH_SIZE = 8
+# EPOCHS = 2
+# FEATURE_SIZE = 100
+# future_steps = 200
+# lr = 0.0001
+# nhead = 10
+# num_layers = 2
+# test_size = 0.2
+# weight_decay = 1e-4
+
+
+csv_path = r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\transactions.csv"
+INPUT_WINDOW = 200
+BATCH_SIZE = 16
+EPOCHS = 1
+FEATURE_SIZE = 100
+future_steps = 1000
+lr = 0.001
+nhead = 10
+num_layers = 2
+test_size = 0.2
+weight_decay = 1e-4
 
 # =========================================================
 # LOAD DATA
 # =========================================================
 
-
 df = pd.read_csv(csv_path)
+df = df.dropna().reset_index(drop=True)
 
 df['Date'] = pd.to_datetime(df['Date'])
 
@@ -74,6 +110,7 @@ signal = df['Temp'].values.reshape(-1, 1)
 # always available
 df['year'] = df['Date'].dt.year
 df['month'] = df['Date'].dt.month
+# df['month'] = np.sin(2*np.pi*df['Date'].dt.month/12)
 
 feature_columns = ['Temp', 'year', 'month']
 
@@ -92,23 +129,9 @@ features = df[feature_columns].values
 # SIMPLE SCALING
 # =========================================================
 
-# scale only target
-target_scaler = MinMaxScaler(feature_range=(-1, 1))
 
-features[:, 0:1] = target_scaler.fit_transform(
-    features[:, 0:1]
-)
-
-# scale all extra features separately
-for col in range(1, features.shape[1]):
-
-    scaler = MinMaxScaler(feature_range=(-1, 1))
-
-    features[:, col:col+1] = scaler.fit_transform(
-        features[:, col:col+1]
-    )
-
-features_scaled = features
+scaler = StandardScaler()
+features_scaled = scaler.fit_transform(features)
 
 X = []
 y = []
@@ -116,7 +139,7 @@ y = []
 for i in range(
     len(features_scaled)
     - INPUT_WINDOW
-    - OUTPUT_WINDOW
+    - 1
 ):
 
     seq_x = features_scaled[
@@ -125,7 +148,7 @@ for i in range(
 
     seq_y = features_scaled[
         i + INPUT_WINDOW :
-        i + INPUT_WINDOW + OUTPUT_WINDOW,
+        i + INPUT_WINDOW + 1,
         0:1
     ]
 
@@ -163,13 +186,13 @@ class TransformerModel(nn.Module):
 
         encoder_layer = nn.TransformerEncoderLayer(
             d_model=FEATURE_SIZE,
-            nhead=10,
+            nhead=nhead,
             batch_first=True
         )
 
         self.transformer = nn.TransformerEncoder(
             encoder_layer,
-            num_layers=2
+            num_layers=num_layers
         )
 
         self.output_layer = nn.Linear(
@@ -198,12 +221,13 @@ class TransformerModel(nn.Module):
             mask=mask
         )
 
+        # only last timestep
+        x = x[:, -1, :]
+
         x = self.output_layer(x)
 
         return x
     
-
-
 # =========================================================
 # TRAIN / TEST SPLIT
 # =========================================================
@@ -211,7 +235,7 @@ class TransformerModel(nn.Module):
 X_train, X_test, y_train, y_test = train_test_split(
     X,
     y,
-    test_size=0.2,
+    test_size=test_size,
     shuffle=False
 )
 # =========================================================
@@ -249,7 +273,8 @@ criterion = nn.MSELoss()
 
 optimizer = torch.optim.AdamW(
     model.parameters(),
-    lr=lr
+    lr=lr,
+    weight_decay=weight_decay
 )
 
 
@@ -272,10 +297,11 @@ for epoch in range(EPOCHS):
 
         output = model(X_batch)
 
-        # loss only on future points
+
+        target = y_batch[:, -1, :] #(batch_size, 1)
         loss = criterion(
-            output[:, -OUTPUT_WINDOW:, :],
-            y_batch[:, -OUTPUT_WINDOW:, :]
+            output,
+            target
         )
 
         loss.backward()
@@ -307,9 +333,9 @@ with torch.no_grad():
 
         output = model(X_batch)
 
-        pred = output[:, -1, 0]
+        pred = output[:, 0] #(batch_size, )
 
-        true = y_batch[:, -1, 0]
+        true = y_batch[:, -1, 0] #(batch_size, )
 
         test_predictions.extend(
             pred.cpu().numpy()
@@ -327,35 +353,26 @@ test_real = np.array(
     test_real
 ).reshape(-1, 1)
 
-# =========================================================
-# SIMPLE INVERSE TRANSFORM
-# =========================================================
 
-test_predictions_inv = target_scaler.inverse_transform(
-    test_predictions
-).flatten()
+test_predictions_inv = scaler.inverse_transform(
+    np.concatenate(
+        [test_predictions, np.zeros((test_predictions.shape[0], features_scaled.shape[1] - 1))],
+        axis=1
+    )
+)[:, 0]
 
-test_real_inv = target_scaler.inverse_transform(
-    test_real
-).flatten()
+test_real_inv = scaler.inverse_transform(
+    np.concatenate(
+        [test_real, np.zeros((test_real.shape[0], features_scaled.shape[1] - 1))],
+        axis=1
+    )
+)[:, 0]
 
 
 # =========================================================
 # ACCURACY METRICS
 # =========================================================
 
-from sklearn.metrics import (
-    mean_squared_error,
-    mean_absolute_error,
-    r2_score
-)
-
-mse = mean_squared_error(
-    test_real_inv,
-    test_predictions_inv
-)
-
-rmse = np.sqrt(mse)
 
 mae = mean_absolute_error(
     test_real_inv,
@@ -368,8 +385,6 @@ r2 = r2_score(
 )
 
 print("\nTEST RESULTS")
-print(f"MSE  : {mse:.6f}")
-print(f"RMSE : {rmse:.6f}")
 print(f"MAE  : {mae:.6f}")
 print(f"R2   : {r2:.6f}")
 
@@ -381,7 +396,6 @@ print(f"R2   : {r2:.6f}")
 model.eval()
 
 predictions = []
-# real_values = []
 
 with torch.no_grad():
 
@@ -398,12 +412,9 @@ with torch.no_grad():
 
         output = model(seq)
 
-        pred = output[0, -1, 0].item()
-
-        # true = y[i, -1, 0]
+        pred = output[0, 0].item() 
 
         predictions.append(pred)
-        # real_values.append(true)
 
 
     # =========================================
@@ -417,57 +428,35 @@ with torch.no_grad():
 
 
 
-       
-    # for _ in range(future_steps):
-
-    #     output = model(current_seq)
-
-    #     next_value = output[0, -1, 0].item()
-
-    #     predictions.append(next_value)
-
-
-    #     last_features = current_seq[:, -1, :].clone()
-
-    #     next_input = last_features.unsqueeze(1)
-
-    #     next_input[:, 0, 0] = next_value
-
-            
-    #     current_seq = torch.cat(
-    #         [
-    #             current_seq[:, 1:, :],
-    #             next_input
-    #         ],
-    #         dim=1
-    #     )
 # =========================================================
 # FUTURE DATE FEATURES
 # =========================================================
 
 last_date = df['Date'].iloc[-1]
 
+
 # ==========================================
 # GET SCALER LIMITS ONCE
 # ==========================================
 
-# temp_min, temp_max = scaler.data_min_[0], scaler.data_max_[0]
+mean_vals = np.mean(features, axis=0)
+std_vals = np.std(features, axis=0)
 
-# month_min, month_max = scaler.data_min_[1], scaler.data_max_[1]
-
-# day_min, day_max = scaler.data_min_[2], scaler.data_max_[2]
-
-# weekday_min, weekday_max = scaler.data_min_[3], scaler.data_max_[3]
+temp_mean, temp_std = mean_vals[0], std_vals[0]
+year_mean, year_std = mean_vals[1], std_vals[1]
+month_mean, month_std = mean_vals[2], std_vals[2]
+if 'day' in feature_columns:
+    day_mean, day_std = mean_vals[3], std_vals[3]
+    weekday_mean, weekday_std = mean_vals[4], std_vals[4]
 
 # ==========================================
-# HELPER FUNCTION
+# SCALE FUNCTION
 # ==========================================
 
-# def scale_feature(value, min_value, max_value):
-#     return (
-#         2 * (value - min_value)
-#         / (max_value - min_value)
-#     ) - 1
+def scale_feature(value, mean_value, std_value):
+    return (value - mean_value) / std_value if std_value != 0 else 0
+
+
 # ==========================================
 # FUTURE PREDICTION LOOP
 # ==========================================
@@ -476,7 +465,7 @@ for step in range(future_steps):
 
     output = model(current_seq)
 
-    next_value = output[0, -1, 0].item()
+    next_value = output[0, 0].item()
 
     predictions.append(next_value)
 
@@ -490,58 +479,37 @@ for step in range(future_steps):
     # create next feature vector
     # -----------------------------
 
-    next_features = [next_value]
-
-    # year
-    year_scaled = (
-        2 * (
-            future_date.year - df['year'].min()
-        )
-        / (
-            df['year'].max() - df['year'].min()
-        )
-    ) - 1
-
-    next_features.append(year_scaled)
-
-    # month
-    month_scaled = (
-        2 * (
-            future_date.month - 1
-        )
-        / (
-            12 - 1
-        )
-    ) - 1
-
-    next_features.append(month_scaled)
-
-    # only if day exists
+    year = future_date.year
+    month = future_date.month
     if 'day' in feature_columns:
+        day = future_date.day
+        weekday = future_date.weekday()
 
-        day_scaled = (
-            2 * (
-                future_date.day - 1
-            )
-            / (
-                31 - 1
-            )
-        ) - 1
+    next_features = []
 
-        weekday_scaled = (
-            2 * (
-                future_date.weekday() - 0
-            )
-            / (
-                6 - 0
-            )
-        ) - 1
+    # year = future_date.year
+    # month = future_date.month
+    # feats = [next_value, year, month]
+    # if 'day' in feature_columns:
+    #     day = future_date.day
+    #     weekday = future_date.weekday()
+    #     feats += [day, weekday]
+    
+    # scaled = scaler.transform(np.array([feats]))[0]
+    # next_features = scaled.tolist()
 
-        next_features.append(day_scaled)
-        next_features.append(weekday_scaled)
+
+    year_scaled = scale_feature(year, year_mean, year_std)
+    month_scaled = scale_feature(month, month_mean, month_std)
+    next_features = [next_value, year_scaled, month_scaled]
+
+    if 'day' in feature_columns:
+        day_scaled = scale_feature(day, day_mean, day_std)
+        weekday_scaled = scale_feature(weekday, weekday_mean, weekday_std)
+        next_features += [day_scaled, weekday_scaled]
 
     next_input = torch.tensor(
-        [[next_features]],
+        [[next_features]],  
         dtype=torch.float32
     ).to(device)
 
@@ -553,19 +521,16 @@ for step in range(future_steps):
         dim=1
     )
 
-# =========================================================
-# SIMPLE INVERSE TRANSFORM
-# =========================================================
-
-predictions = target_scaler.inverse_transform(
-    np.array(predictions).reshape(-1, 1)
-).flatten()
-
-# real_values = target_scaler.inverse_transform(
-#     np.array(features_scaled[:,0]).reshape(-1, 1)
-# ).flatten()
 
 real_values = signal
+
+predictions = scaler.inverse_transform(
+    np.concatenate(
+        [np.array(predictions).reshape(-1, 1), np.zeros((len(predictions), features_scaled.shape[1] - 1))],
+        axis=1
+    )
+)[:, 0] 
+
 
 # =========================================================
 # PLOT
@@ -573,18 +538,54 @@ real_values = signal
 
 plt.figure(figsize=(15, 5))
 
-# real
+# ---------------------------------
+# REAL SIGNAL
+# ---------------------------------
+
 plt.plot(
     real_values,
     color="blue",
     label="Real"
 )
 
-# predicted + future
+# ---------------------------------
+# HISTORICAL PREDICTIONS
+# ---------------------------------
+
+hist_preds = predictions[:-future_steps]
+
+pred_plot = np.full(
+    len(real_values),
+    np.nan
+)
+
+pred_plot[
+    INPUT_WINDOW:
+    INPUT_WINDOW + len(hist_preds)
+] = hist_preds
+
 plt.plot(
-    predictions,
+    pred_plot,
     color="red",
     label="Predicted"
+)
+
+# ---------------------------------
+# FUTURE FORECAST
+# ---------------------------------
+
+future_preds = predictions[-future_steps:]
+
+future_x = np.arange(
+    INPUT_WINDOW + len(hist_preds) - 1,
+    INPUT_WINDOW + len(hist_preds) - 1 + future_steps
+)
+
+plt.plot(
+    future_x,
+    future_preds,
+    color="green",
+    label="Future Forecast"
 )
 
 plt.legend()
