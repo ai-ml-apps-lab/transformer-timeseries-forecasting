@@ -1,23 +1,17 @@
 # Transformer recursive autoregressive time series forecasting pipeline (predict only 1-step ahead)
-
-import numpy as np
-import torch
-import torch.nn as nn
-import matplotlib.pyplot as plt
-import pandas as pd
 import random
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
+from sklearn.metrics import mean_absolute_error
+import torch
+import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
-from sklearn.metrics import (
-    mean_squared_error,
-    mean_absolute_error,
-    r2_score
-)
 
 
-
-# TRANSFORMER MODEL
+# transformer model
 class TransformerModel(nn.Module):
 
     def __init__(self, input_features=3, feature_size=128, nhead=8, num_layers=4):
@@ -126,7 +120,7 @@ class TransformerForecastPipeline:
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
 
-    # LOAD DATA
+    # load data
     def date_features(self):
 
         df = pd.read_csv(self.csv_path)
@@ -200,7 +194,7 @@ class TransformerForecastPipeline:
         self.input_features = X.shape[2]
 
 
-    # TRAIN / TEST SPLIT
+    # train / test split
     def train_test_dataset(self):
 
         X_train, X_test, y_train, y_test = train_test_split(
@@ -209,10 +203,8 @@ class TransformerForecastPipeline:
             test_size=self.test_size,
             shuffle=False
         )
-        # =========================================================
-        # DATA LOADER
-        # =========================================================
 
+        # data loader
         train_dataset = TensorDataset(
             torch.tensor(X_train, dtype=torch.float32),
             torch.tensor(y_train, dtype=torch.float32)
@@ -240,7 +232,7 @@ class TransformerForecastPipeline:
 
     def build_model(self):
  
-        # MODEL, LOSS, OPTIMIZER
+        # model, loss, optimizer
         self.model = TransformerModel(
             input_features=self.input_features,
             feature_size=self.feature_size,
@@ -248,7 +240,7 @@ class TransformerForecastPipeline:
             num_layers=self.num_layers
         ).to(self.device)
 
-    # TRAINING
+    # training
     def train_model(self):
 
         criterion = nn.MSELoss()
@@ -293,7 +285,7 @@ class TransformerForecastPipeline:
             )
 
 
-    # TEST PREDICTION + ACCURACY
+    # test prediction + accuracy
     def test_model(self):
 
         self.model.eval()
@@ -346,7 +338,7 @@ class TransformerForecastPipeline:
         )[:, 0]
 
 
-        # ACCURACY METRICS
+        # accuracy metrics
         mae = mean_absolute_error(
             test_real_inv,
             test_predictions_inv
@@ -358,12 +350,12 @@ class TransformerForecastPipeline:
         self.test_predictions_inv = test_predictions_inv
         self.test_real_inv = test_real_inv
 
-    # SCALE FUNCTION
+    # scale function
     @staticmethod
     def scale_feature(value, mean_value, std_value):
         return (value - mean_value) / std_value if std_value != 0 else 0
 
-    # PREDICT + FUTURE FORECAST + PLOT
+    # predict + future forecast + plot
     def predict_future(self):
 
         self.model.eval()
@@ -395,11 +387,11 @@ class TransformerForecastPipeline:
 
 
 
-        # FUTURE DATE FEATURES
+        # future date features
         last_date = self.df['Date'].iloc[-1]
 
 
-        # GET SCALER LIMITS ONCE
+        # get scaler limits once
         mean_vals = np.mean(self.features, axis=0)
         std_vals = np.std(self.features, axis=0)
 
@@ -411,8 +403,7 @@ class TransformerForecastPipeline:
             weekday_mean, weekday_std = mean_vals[4], std_vals[4]
 
 
-
-        # FUTURE PREDICTION LOOP
+        # future prediction loop
         for step in range(self.future_steps):
 
             output = self.model(current_seq)
@@ -480,25 +471,19 @@ class TransformerForecastPipeline:
 
         self.predictions = predictions
 
-    # PLOT
+    # plot
     def plot_results(self):
             
         plt.figure(figsize=(15, 5))
 
-        # ---------------------------------
-        # REAL SIGNAL
-        # ---------------------------------
-
+        # real signal
         plt.plot(
             self.real_values,
             color="blue",
             label="Real"
         )
 
-        # ---------------------------------
-        # HISTORICAL PREDICTIONS
-        # ---------------------------------
-
+        # historical predictions
         hist_preds = self.predictions[:-self.future_steps]
 
         pred_plot = np.full(
@@ -517,10 +502,7 @@ class TransformerForecastPipeline:
             label="Predicted"
         )
 
-        # ---------------------------------
-        # FUTURE FORECAST
-        # ---------------------------------
-
+        # future forecast
         future_preds = self.predictions[-self.future_steps:]
 
         future_x = np.arange(
@@ -563,9 +545,7 @@ class TransformerForecastPipeline:
 if __name__ == "__main__":
 
     
-    # =========================================================
-    # PARAMETERS
-    # =========================================================
+    # parameters
 
     # config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\daily-min-temperatures.csv",
     #           'input_window': 100,
