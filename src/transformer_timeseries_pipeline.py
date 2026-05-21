@@ -14,17 +14,17 @@ from torch.utils.data import DataLoader, TensorDataset
 # transformer model
 class TransformerModel(nn.Module):
 
-    def __init__(self, input_features=3, feature_size=128, nhead=8, num_layers=4):
+    def __init__(self, input_features=3, dim_feedforward=128, nhead=8, num_layers=4):
 
         super().__init__()
 
         self.input_layer = nn.Linear(
             input_features,
-            feature_size
+            dim_feedforward
         )
 
         encoder_layer = nn.TransformerEncoderLayer(
-            d_model=feature_size, #embedding dimension
+            d_model=dim_feedforward, #embedding dimension
             nhead=nhead, #number of attention heads
             batch_first=True #(batch, seq_len, features)
         )
@@ -35,14 +35,13 @@ class TransformerModel(nn.Module):
         )
 
         self.output_layer = nn.Linear(
-            feature_size,
+            dim_feedforward,
             1
         )
 
     def forward(self, x):
 
         # (batch, seq_len, features) -> (batch, 1)
-
         x = self.input_layer(x)
 
         # causal mask to prevent attention to future tokens
@@ -75,10 +74,12 @@ class TransformerForecastPipeline:
     def __init__(
         self,
         csv_path,
-        input_window=50,
+        date_col,
+        target_col,
+        sequence_length=50,
         batch_size=8,
         epochs=10,
-        feature_size=128,
+        dim_feedforward=128,
         future_steps=100,
         lr=0.0001,
         nhead=8,
@@ -89,11 +90,12 @@ class TransformerForecastPipeline:
     ):
 
         self.csv_path = csv_path
-
-        self.input_window = input_window
+        self.date_col = date_col
+        self.target_col = target_col
+        self.sequence_length = sequence_length
         self.batch_size = batch_size
         self.epochs = epochs
-        self.feature_size = feature_size
+        self.dim_feedforward = dim_feedforward
         self.future_steps = future_steps
         self.lr = lr
         self.nhead = nhead
@@ -126,18 +128,17 @@ class TransformerForecastPipeline:
         df = pd.read_csv(self.csv_path)
         df = df.dropna().reset_index(drop=True)
 
-        df['Date'] = pd.to_datetime(df['Date'])
+        df['Date'] = pd.to_datetime(df[self.date_col])
 
         # target
-        signal = df['Temp'].values.reshape(-1, 1)
+        signal = df[self.target_col].values.reshape(-1, 1)
 
         # DATE FEATURES
         # always available
         df['year'] = df['Date'].dt.year
         df['month'] = df['Date'].dt.month
-        # df['month'] = np.sin(2*np.pi*df['Date'].dt.month/12)
 
-        feature_columns = ['Temp', 'year', 'month']
+        feature_columns = [self.target_col, 'year', 'month']
 
         # only add day + weekday if day exists in dataset
         if df['Date'].dt.day.nunique() > 1:
@@ -149,7 +150,7 @@ class TransformerForecastPipeline:
 
         features = df[feature_columns].values
 
-        # SIMPLE SCALING
+        # simple scaling
         scaler = StandardScaler()
         features_scaled = scaler.fit_transform(features)
 
@@ -166,17 +167,17 @@ class TransformerForecastPipeline:
 
         for i in range(
             len(self.features_scaled)
-            - self.input_window
+            - self.sequence_length
             - 1
         ):
 
             seq_x = self.features_scaled[
-                i : i + self.input_window
+                i : i + self.sequence_length
             ]
 
             seq_y = self.features_scaled[
-                i + self.input_window :
-                i + self.input_window + 1,
+                i + self.sequence_length :
+                i + self.sequence_length + 1,
                 0:1
             ]
 
@@ -235,7 +236,7 @@ class TransformerForecastPipeline:
         # model, loss, optimizer
         self.model = TransformerModel(
             input_features=self.input_features,
-            feature_size=self.feature_size,
+            dim_feedforward=self.dim_feedforward,
             nhead=self.nhead,
             num_layers=self.num_layers
         ).to(self.device)
@@ -300,11 +301,9 @@ class TransformerForecastPipeline:
                 X_batch = X_batch.to(self.device)
                 y_batch = y_batch.to(self.device)
 
-                output = self.model(X_batch)
+                pred = self.model(X_batch)
 
-                pred = output[:, 0] #(batch_size, )
-
-                true = y_batch[:, -1, 0] #(batch_size, )
+                true = y_batch[:, -1, :] #(batch_size, 1)
 
                 test_predictions.extend(
                     pred.cpu().numpy()
@@ -378,7 +377,6 @@ class TransformerForecastPipeline:
 
                 predictions.append(pred)
 
-
             # Future Forecast
             current_seq = torch.tensor(
                 self.X[-1],
@@ -386,10 +384,8 @@ class TransformerForecastPipeline:
             ).unsqueeze(0).to(self.device)
 
 
-
         # future date features
         last_date = self.df['Date'].iloc[-1]
-
 
         # get scaler limits once
         mean_vals = np.mean(self.features, axis=0)
@@ -461,7 +457,6 @@ class TransformerForecastPipeline:
                 dim=1
             )
 
-
         predictions = self.scaler.inverse_transform(
             np.concatenate(
                 [np.array(predictions).reshape(-1, 1), np.zeros((len(predictions), self.features.shape[1] - 1))],
@@ -471,20 +466,30 @@ class TransformerForecastPipeline:
 
         self.predictions = predictions
 
-    # plot
-    def plot_results(self):
-            
-        plt.figure(figsize=(15, 5))
+    # plot forecast
+    def plot_forecast(self, show=False):
 
-        # real signal
-        plt.plot(
+        fig, ax = plt.subplots(
+            figsize=(15, 5)
+        )
+
+        # -----------------------------------------------------
+        # REAL VALUES
+        # -----------------------------------------------------
+
+        ax.plot(
             self.real_values,
             color="blue",
             label="Real"
         )
 
-        # historical predictions
-        hist_preds = self.predictions[:-self.future_steps]
+        # -----------------------------------------------------
+        # HISTORICAL PREDICTIONS
+        # -----------------------------------------------------
+
+        hist_preds = self.predictions[
+            :-self.future_steps
+        ]
 
         pred_plot = np.full(
             len(self.real_values),
@@ -492,66 +497,73 @@ class TransformerForecastPipeline:
         )
 
         pred_plot[
-            self.input_window:
-            self.input_window + len(hist_preds)
+            self.sequence_length:
+            self.sequence_length + len(hist_preds)
         ] = hist_preds
 
-        plt.plot(
+        ax.plot(
             pred_plot,
             color="red",
             label="Predicted"
         )
 
-        # future forecast
-        future_preds = self.predictions[-self.future_steps:]
+        # -----------------------------------------------------
+        # FUTURE FORECAST
+        # -----------------------------------------------------
+
+        future_preds = self.predictions[
+            -self.future_steps:
+        ]
 
         future_x = np.arange(
-            self.input_window + len(hist_preds) - 1,
-            self.input_window + len(hist_preds) - 1 + self.future_steps
+            self.sequence_length + len(hist_preds) - 1,
+            self.sequence_length + len(hist_preds) - 1 + self.future_steps
         )
 
-        plt.plot(
+        ax.plot(
             future_x,
             future_preds,
             color="green",
             label="Future Forecast"
         )
 
-        plt.legend()
+        ax.set_xlabel("Time")
 
-        plt.grid(True)
+        ax.set_ylabel(self.target_col)
 
-        plt.show()
+        ax.legend()
+
+        ax.grid(True)
+
+        if show:
+
+            plt.show()
+
+        return fig
 
     def run(self):
 
         self.date_features()
-
         self.sequence_data()
-
         self.train_test_dataset()
-
         self.build_model()
-
         self.train_model()
-
         self.test_model()
-
         self.predict_future()
-
-        self.plot_results()
+        self.plot_forecast(show=True)
 
 
 if __name__ == "__main__":
 
-    
     # parameters
 
     # config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\daily-min-temperatures.csv",
-    #           'input_window': 100,
+    #           'date_col': 'Date',
+    #           'target_col': 'Temp',
+    #           'sequence_length': 100,
     #           'batch_size': 16,
     #           'epochs': 2,
-    #           'feature_size': 1000,
+    #           'dim_feedforward': 1000,
     #           'future_steps': 100,
     #           'lr': 0.0001,
     #           'nhead': 10,
@@ -561,10 +573,12 @@ if __name__ == "__main__":
     #           'seed': 0}
 
     # config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\airline-passengers.csv",
-    #           'input_window': 10,
+    #           'date_col': 'Date',
+    #           'target_col': 'Temp',
+    #           'sequence_length': 10,
     #           'batch_size': 8,
     #           'epochs': 10,
-    #           'feature_size': 100,
+    #           'dim_feedforward': 100,
     #           'future_steps': 20,
     #           'lr': 0.0001,
     #           'nhead': 10,
@@ -574,10 +588,12 @@ if __name__ == "__main__":
     #           'seed': 0}
 
     config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\oil.csv",
-              'input_window': 50,
+              'date_col': 'Date',
+              'target_col': 'Temp',
+              'sequence_length': 50,
               'batch_size': 8,
               'epochs': 2,
-              'feature_size': 128,
+              'dim_feedforward': 128,
               'future_steps': 200,
               'lr': 0.0001,
               'nhead': 8,
@@ -588,10 +604,12 @@ if __name__ == "__main__":
 
 
     # config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\transactions.csv",
-    #           'input_window': 200,
+    #           'date_col': 'Date',
+    #           'target_col': 'Temp',
+    #           'sequence_length': 200,
     #           'batch_size': 16,
     #           'epochs': 1,
-    #           'feature_size': 100,
+    #           'dim_feedforward': 100,
     #           'future_steps': 1000,
     #           'lr': 0.001,
     #           'nhead': 10,
