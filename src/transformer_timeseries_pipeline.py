@@ -550,7 +550,7 @@ if __name__ == "__main__":
 
     # parameters
 
-    # config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\daily-min-temperatures.csv",
+    # config = {'csv_path': r"path_to_file\seasonality_csv_data\daily-min-temperatures.csv",
     #           'date_col': 'Date',
     #           'target_col': 'Temp',
     #           'sequence_length': 100,
@@ -565,9 +565,9 @@ if __name__ == "__main__":
     #           'weight_decay': 1e-4,
     #           'seed': 0}
 
-    # config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\airline-passengers.csv",
+    # config = {'csv_path': r"path_to_file\seasonality_csv_data\airline-passengers.csv",
     #           'date_col': 'Date',
-    #           'target_col': 'Temp',
+    #           'target_col': 'Passengers',
     #           'sequence_length': 10,
     #           'batch_size': 8,
     #           'epochs': 10,
@@ -580,7 +580,7 @@ if __name__ == "__main__":
     #           'weight_decay': 1e-4,
     #           'seed': 0}
 
-    config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\oil.csv",
+    config = {'csv_path': r"path_to_file\seasonality_csv_data\oil.csv",
               'date_col': 'Date',
               'target_col': 'Oil price',
               'sequence_length': 20,
@@ -596,19 +596,19 @@ if __name__ == "__main__":
               'seed': 0}
 
 
-    # config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\transactions.csv",
+    # config = {'csv_path': r"path_to_file\seasonality_csv_data\transactions.csv",
     #           'date_col': 'Date',
-    #           'target_col': 'Temp',
-    #           'sequence_length': 200,
-    #           'batch_size': 16,
+    #           'target_col': 'Transactions',
+    #           'sequence_length': 20,
+    #           'batch_size': 256,
     #           'epochs': 1,
-    #           'dim_feedforward': 100,
-    #           'future_steps': 1000,
+    #           'dim_feedforward': 32,
+    #           'future_steps': 50,
     #           'lr': 0.001,
-    #           'nhead': 10,
+    #           'nhead': 8,
     #           'num_layers': 2,
     #           'test_size': 0.2,
-    #           'weight_decay': 1e-4,
+    #           'weight_decay': 1e-3,
     #           'seed': 0}
 
 
