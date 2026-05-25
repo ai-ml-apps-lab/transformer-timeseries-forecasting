@@ -1,4 +1,7 @@
-# Transformer recursive autoregressive time series forecasting pipeline (predict only 1-step ahead)
+"""
+Transformer recursive autoregressive time series forecasting pipeline (predict only 1-step ahead)
+"""
+
 import random
 import numpy as np
 import pandas as pd
@@ -473,20 +476,14 @@ class TransformerForecastPipeline:
             figsize=(15, 5)
         )
 
-        # -----------------------------------------------------
-        # REAL VALUES
-        # -----------------------------------------------------
-
+        # real values
         ax.plot(
             self.real_values,
             color="blue",
             label="Real"
         )
 
-        # -----------------------------------------------------
-        # HISTORICAL PREDICTIONS
-        # -----------------------------------------------------
-
+        # historical predictions
         hist_preds = self.predictions[
             :-self.future_steps
         ]
@@ -507,10 +504,7 @@ class TransformerForecastPipeline:
             label="Predicted"
         )
 
-        # -----------------------------------------------------
-        # FUTURE FORECAST
-        # -----------------------------------------------------
-
+        # future forecast
         future_preds = self.predictions[
             -self.future_steps:
         ]
@@ -536,12 +530,11 @@ class TransformerForecastPipeline:
         ax.grid(True)
 
         if show:
-
             plt.show()
 
         return fig
 
-    def run(self):
+    def run(self, plot_status=False):
 
         self.date_features()
         self.sequence_data()
@@ -550,7 +543,7 @@ class TransformerForecastPipeline:
         self.train_model()
         self.test_model()
         self.predict_future()
-        self.plot_forecast(show=True)
+        self.plot_forecast(show=plot_status)
 
 
 if __name__ == "__main__":
@@ -589,8 +582,8 @@ if __name__ == "__main__":
 
     config = {'csv_path': r"E:\AB\ai_ml_apps_lab_github_2026\4Transformer\seasonality_csv_data\oil.csv",
               'date_col': 'Date',
-              'target_col': 'Temp',
-              'sequence_length': 50,
+              'target_col': 'Oil price',
+              'sequence_length': 20,
               'batch_size': 8,
               'epochs': 2,
               'dim_feedforward': 128,
@@ -620,4 +613,4 @@ if __name__ == "__main__":
 
 
     pipeline = TransformerForecastPipeline(**config)
-    pipeline.run()
+    pipeline.run(plot_status=True)

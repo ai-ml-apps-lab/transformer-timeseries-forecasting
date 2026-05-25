@@ -73,7 +73,7 @@ pip install -r requirements.txt
 ## Run Application
 
 ```bash
-streamlit run app.py
+python -m streamlit run .\src\app.py
 ```
 
 Open:
