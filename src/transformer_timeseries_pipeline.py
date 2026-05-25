@@ -34,7 +34,7 @@ class TransformerModel(nn.Module):
 
         self.transformer = nn.TransformerEncoder(
             encoder_layer, #stacking multiple layers
-            num_layers=num_layers 
+            num_layers=num_layers #number of transformer encoder layers
         )
 
         self.output_layer = nn.Linear(

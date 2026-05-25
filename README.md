@@ -3,23 +3,10 @@
 Interactive Streamlit application for Transformer-based time series forecasting using PyTorch.
 Supports recursive autoregressive forecasting using a Transformer Encoder architecture with configurable forecasting and training parameters.
 
-Ideal for:
-* Time series forecasting experiments
-* Deep learning demonstrations
-* Educational purposes
-* Rapid prototyping
-
 ---
-
 ## Main Features
 
 * Upload CSV time series datasets
-
-* Transformer-based forecasting:
-    * Transformer Encoder architecture
-    * Recursive autoregressive prediction
-    * One-step-ahead forecasting
-    * Multi-step future forecasting
 
 * Automatic date feature engineering:
     * year
@@ -36,7 +23,6 @@ Ideal for:
 * Built-in:
     * Training + testing pipeline
     * Recursive future prediction
-    * GPU support (CUDA)
 
 * Visualization:
     * Real vs predicted curves
@@ -50,16 +36,15 @@ Ideal for:
 
 ```bash
 images/
-
-app.py                              # Streamlit UI
-transformer_timeseries_pipeline.py  # Transformer forecasting pipeline (OOP)
+seasonality_csv_data/
+src/
+    app.py                              # Streamlit UI
+    transformer_timeseries_pipeline.py  # Transformer forecasting pipeline (OOP)
 
 requirements.txt
 README.md
 ```
-
 ---
-
 ## Installation
 
 ```bash
@@ -74,51 +59,14 @@ pip install -r requirements.txt
 
 ```bash
 python -m streamlit run .\src\app.py
-```
 
-Open:
-
-```bash
-http://localhost:8501
+Open: http://localhost:8501
 ```
 
 ---
-
-## Streamlit Cloud Deployment
-
-1. Push repository to GitHub
-
-2. Open:
-
-```bash
-https://share.streamlit.io
-```
-
-3. Connect GitHub repository
-
-4. Select:
-
-```bash
-app.py
-```
-
-5. Deploy application
-
----
-
 ## Usage
 
 ### (a) Upload your CSV time series dataset
-
-Dataset should contain:
-* Date column
-* Target variable column
-
-Example:
-
-| Date | Temp |
-|------|------|
-| 2020-01-01 | 25.4 |
 
 ![APP](images/app1.png)
 
@@ -133,7 +81,20 @@ Example:
 
 ---
 
-### (c) Configure Transformer parameters
+### (c) Run forecasting to view evaluation metrics and fine-tune the parameters if needed
+
+![APP](images/app3.png)
+
+---
+
+### (d) Download forecast CSV file
+
+![APP](images/app4.png)
+
+---
+## Key Parameters
+
+### Forecasting
 
 * Sequence length
 * Feedforward dimension
@@ -143,78 +104,13 @@ Example:
 * Learning rate
 * Batch size
 * Epochs
-
-![APP](images/app3.png)
-
----
-
-### (d) Run forecasting and evaluate results
-
-Visualize:
-* Real signal
-* Historical predictions
-* Future forecasts
-
-![APP](images/app4.png)
+* Weight decay
 
 ---
-
-### (e) Download forecast CSV
-
-Export predictions and future forecasts for further analysis.
-
-![APP](images/app5.png)
-
----
-
-## Key Parameters
-
-### Forecasting
-
-* `sequence_length`
-    * Historical window size used for forecasting
-
-* `future_steps`
-    * Number of future predictions
-
----
-
-### Transformer Architecture
-
-* `dim_feedforward`
-    * Embedding / hidden dimension size
-
-* `nhead`
-    * Number of attention heads
-
-* `num_layers`
-    * Number of Transformer encoder layers
-
----
-
-### Training
-
-* `lr`
-    * Learning rate
-
-* `batch_size`
-
-* `epochs`
-
-* `weight_decay`
-
-* `seed`
-    * Reproducibility random seed
-
----
-
 ## Outputs
 
 ### Forecasting Metrics
-
 * MAE (Mean Absolute Error)
-
----
 
 ### Forecast Visualization
 
@@ -249,30 +145,4 @@ Export predictions and future forecasts for further analysis.
 * Energy demand prediction
 * Financial time series analysis
 * Seasonal forecasting
-
 ---
-
-## Requirements
-
-Main libraries:
-
-```bash
-torch
-streamlit
-pandas
-numpy
-matplotlib
-scikit-learn
-```
-
-Install all dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-## License
-
-MIT License
