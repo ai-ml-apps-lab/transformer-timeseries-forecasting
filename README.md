@@ -81,7 +81,7 @@ Open: http://localhost:8501
 
 ---
 
-### (c) Run forecasting to view evaluation metrics and fine-tune the parameters if needed
+### (c) Run forecasting to view evaluation metrics and visualize the results, then fine-tune the parameters if needed
 
 ![APP](images/app3.png)
 
@@ -93,8 +93,6 @@ Open: http://localhost:8501
 
 ---
 ## Key Parameters
-
-### Forecasting
 
 * Sequence length
 * Feedforward dimension
