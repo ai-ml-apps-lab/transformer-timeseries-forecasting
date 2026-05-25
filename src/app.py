@@ -2,98 +2,46 @@
 Streamlit app for Transformer-based time series forecasting using PyTorch
 """
 
-# =========================================================
-# LIBRARIES
-# =========================================================
-
-import tempfile
 import pandas as pd
-import matplotlib.pyplot as plt
 import streamlit as st
+from transformer_timeseries_pipeline import TransformerForecastPipeline
 
-from transformer_timeseries_pipeline import (
-    TransformerForecastPipeline
-)
 
-# =========================================================
-# PAGE CONFIG
-# =========================================================
+# Page configuration
+st.set_page_config(layout="wide")
+st.title("📈 Transformer Time Series Forecasting App")
 
-st.set_page_config(
-    page_title="Transformer Time Series Forecasting",
-    layout="wide"
-)
-
-st.title(
-    "📈 Transformer Time Series Forecasting App"
-)
-
-# =========================================================
-# FILE UPLOAD
-# =========================================================
-
-uploaded_file = st.sidebar.file_uploader(
-    "Upload CSV File",
-    type=["csv"]
-)
+# Upload CSV
+uploaded_file = st.sidebar.file_uploader("Upload CSV",type=["csv"])
 
 if uploaded_file is None:
-
-    st.warning(
-        "Please upload a CSV dataset"
-    )
-
+    st.warning("Please upload a CSV dataset")
     st.stop()
 
-# =========================================================
-# LOAD DATA
-# =========================================================
 
 df = pd.read_csv(uploaded_file)
 
 st.subheader("📄 Dataset Preview")
-
 st.dataframe(df.head())
 
 columns = df.columns.tolist()
 
-# =========================================================
-# REQUIRED COLUMNS
-# =========================================================
+# Configuration
+st.sidebar.subheader(" Dataset Columns")
 
-st.sidebar.subheader(
-    "📌 Dataset Columns"
-)
+date_col = st.sidebar.selectbox("Date Column",columns)
+target_col = st.sidebar.selectbox("Target Column",columns)
 
-date_col = st.sidebar.selectbox(
-    "Date Column",
-    columns
-)
 
-target_col = st.sidebar.selectbox(
-    "Target Column",
-    columns
-)
-
-# =========================================================
-# MODEL CONFIGURATION
-# =========================================================
-
-st.sidebar.subheader(
-    "⚙️ Model Configuration"
-)
+st.sidebar.subheader("⚙️ Model Configuration")
 
 col1, col2, col3 = st.sidebar.columns(3)
-
-# ---------------------------------------------------------
-# COLUMN 1
-# ---------------------------------------------------------
 
 with col1:
 
     sequence_length = st.number_input(
         "Sequence Length",
-        value=50,
+        value=20,
         min_value=1
     )
 
@@ -105,7 +53,7 @@ with col1:
 
     future_steps = st.number_input(
         "Future Forecast Steps",
-        value=100,
+        value=200,
         min_value=1
     )
 
@@ -116,9 +64,6 @@ with col1:
         max_value=0.9
     )
 
-# ---------------------------------------------------------
-# COLUMN 2
-# ---------------------------------------------------------
 
 with col2:
 
@@ -146,9 +91,6 @@ with col2:
         format="%.6f"
     )
 
-# ---------------------------------------------------------
-# COLUMN 3
-# ---------------------------------------------------------
 
 with col3:
 
@@ -170,66 +112,35 @@ with col3:
         min_value=0
     )
 
-# =========================================================
-# RUN BUTTON
-# =========================================================
-
+# Run button
 if st.button("🚀 Run Forecasting"):
 
-    # -----------------------------------------------------
-    # SAVE TEMP FILE
-    # -----------------------------------------------------
+    # Save uploaded file temporarily
+    temp_path = "temp.csv"
 
-    with tempfile.NamedTemporaryFile(
-        delete=False,
-        suffix=".csv"
-    ) as tmp_file:
-
-        tmp_file.write(
-            uploaded_file.getvalue()
-        )
-
-        temp_path = tmp_file.name
-
-    # -----------------------------------------------------
-    # CONFIG
-    # -----------------------------------------------------
+    df.to_csv(
+        temp_path,
+        index=False
+    )
 
     config = {
-
         "csv_path": temp_path,
-
         "date_col": date_col,
-
         "target_col": target_col,
-
         "sequence_length": sequence_length,
-
         "batch_size": batch_size,
-
         "epochs": epochs,
-
         "dim_feedforward": dim_feedforward,
-
         "future_steps": future_steps,
-
         "lr": lr,
-
         "nhead": nhead,
-
         "num_layers": num_layers,
-
         "test_size": test_size,
-
         "weight_decay": weight_decay,
-
         "seed": seed
     }
 
-    # -----------------------------------------------------
-    # PIPELINE
-    # -----------------------------------------------------
-
+    # Pipeline
     st.write(
         "### 🏋️ Training Transformer Model..."
     )
@@ -237,21 +148,18 @@ if st.button("🚀 Run Forecasting"):
     pipeline = TransformerForecastPipeline(
         **config
     )
-
-    pipeline.run()
+    pipeline.run(plot_status=False)
 
     st.success(
         "Forecasting Completed!"
     )
 
-    # =====================================================
-    # RESULTS
-    # =====================================================
 
     st.subheader(
         "📊 Test Results"
     )
 
+    # Evaluation
     mae = abs(
         pipeline.test_real_inv
         - pipeline.test_predictions_inv
@@ -261,10 +169,7 @@ if st.button("🚀 Run Forecasting"):
         f"MAE: {mae:.4f}"
     )
 
-    # =====================================================
-    # FORECAST PLOT
-    # =====================================================
-
+    # Forecast plot
     st.subheader(
         "📈 Forecast Results"
     )
@@ -273,28 +178,21 @@ if st.button("🚀 Run Forecasting"):
 
     st.pyplot(fig)
 
-    # =====================================================
-    # FORECAST TABLE
-    # =====================================================
 
+    # Forecast table
     st.subheader(
         "📄 Forecast Values"
     )
 
     forecast_df = pd.DataFrame({
-
         "forecast": pipeline.predictions
-
     })
 
     st.dataframe(
         forecast_df.tail(20)
     )
 
-    # =====================================================
-    # DOWNLOAD CSV
-    # =====================================================
-
+    # Download csv
     st.subheader(
         "💾 Download Forecast"
     )
@@ -304,12 +202,8 @@ if st.button("🚀 Run Forecasting"):
     ).encode("utf-8")
 
     st.download_button(
-
         label="Download Forecast CSV",
-
         data=csv,
-
         file_name="forecast.csv",
-
         mime="text/csv"
     )
